@@ -3,6 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from sklearn.metrics import precision_score
 
 DATE_COL = "Date"
 TARGET_COL = "Volume"
@@ -25,6 +26,20 @@ def mape(y_true, y_pred):
     y_pred = np.asarray(y_pred, dtype=float)
     denom = np.maximum(1.0, np.abs(y_true))
     return float(np.mean(np.abs(y_true - y_pred) / denom) * 100.0)
+
+def tolerance_accuracy(y_true, y_pred, tolerance=0.10):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    rel_err = np.abs(y_pred - y_true) / np.maximum(1.0, np.abs(y_true))
+    return np.mean(rel_err <= tolerance)
+
+def error_band_precision(y_true, y_pred, tolerance=0.10):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    rel_err = np.abs(y_pred - y_true) / np.maximum(1.0, np.abs(y_true))
+    actual_good = rel_err <= tolerance
+    predicted_good = rel_err <= tolerance 
+    return precision_score(actual_good, predicted_good)
 
 def ensure_dir(path):
     d = os.path.dirname(path)
@@ -60,18 +75,27 @@ def plot_residuals(dates, residuals, title, out_path):
 def eval_predictions(df, actual_col, pred_col, label):
     y_true = df[actual_col].values
     y_pred = df[pred_col].values
-    out = {
-        "MAE": mae(y_true, y_pred),
-        "RMSE": rmse(y_true, y_pred),
-        "MAPE(%)": mape(y_true, y_pred),
-    }
+    mae_val = mae(y_true, y_pred)
+    rmse_val = rmse(y_true, y_pred)
+    mape_val = mape(y_true, y_pred)
+    acc_5 = tolerance_accuracy(y_true, y_pred, tolerance=0.05)
+    acc_10 = tolerance_accuracy(y_true, y_pred, tolerance=0.10)
+    prec_10 = error_band_precision(y_true, y_pred, tolerance=0.10)
+
     print(f"\n[{label}]")
-    for k, v in out.items():
-        if k == "MAPE(%)":
-            print(f"{k}: {v:.2f}")
-        else:
-            print(f"{k}: {v:,.2f}")
-    return out
+    print(f"MAE: {mae_val:,.2f}")
+    print(f"RMSE: {rmse_val:,.2f}")
+    print(f"MAPE(%): {mape_val:.2f}")
+    print(f"Accuracy @ ±5%:  {acc_5:.2f}%")
+    print(f"Accuracy @ ±10%: {acc_10:.2f}%")
+    print(f"Precision@10%: {prec_10:.2f}")
+    return {
+        "MAE": mae_val,
+        "RMSE": rmse_val,
+        "MAPE(%)": mape_val,
+        "Accuracy@5%": acc_5,
+        "Accuracy@10%": acc_10,
+    }
 
 def evaluate_validation(val_csv, out_dir):
     if not os.path.exists(val_csv):
